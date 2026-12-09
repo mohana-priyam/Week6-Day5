@@ -1,0 +1,82 @@
+{
+    "summary": {
+        "prospects_processed": 10,
+        "drafts_created": 8,
+        "blocked": 2,
+        "low_risk": 6,
+        "medium_risk": 2,
+        "high_risk": 2
+    },
+    "records": [
+        {
+            "name": "Arun",
+            "company": "Alpha Technologies",
+            "risk_level": "LOW",
+            "status": "DRAFT",
+            "draft_id": 25
+        },
+        {
+            "name": "Bala",
+            "company": "Beta Systems",
+            "risk_level": "LOW",
+            "status": "DRAFT",
+            "draft_id": 26
+        },
+        {
+            "name": "Charan",
+            "company": "Gamma Solutions",
+            "risk_level": "MEDIUM",
+            "status": "DRAFT",
+            "draft_id": 27
+        },
+        {
+            "name": "Divya",
+            "company": "Delta Services",
+            "risk_level": "LOW",
+            "status": "DRAFT",
+            "draft_id": 28
+        },
+        {
+            "name": "Ezhil",
+            "company": "Epsilon Tech",
+            "risk_level": "HIGH",
+            "status": "BLOCKED",
+            "draft_id": null
+        },
+        {
+            "name": "Farah",
+            "company": "Zeta Consulting",
+            "risk_level": "LOW",
+            "status": "DRAFT",
+            "draft_id": 29
+        },
+        {
+            "name": "Gokul",
+            "company": "Eta Group",
+            "risk_level": "MEDIUM",
+            "status": "DRAFT",
+            "draft_id": 30
+        },
+        {
+            "name": "Hari",
+            "company": "Theta Labs",
+            "risk_level": "LOW",
+            "status": "DRAFT",
+            "draft_id": 31
+        },
+        {
+            "name": "Indu",
+            "company": "Iota Digital",
+            "risk_level": "HIGH",
+            "status": "BLOCKED",
+            "draft_id": null
+        },
+        {
+            "name": "Jaya",
+            "company": "Kappa Systems",
+            "risk_level": "LOW",
+            "status": "DRAFT",
+            "draft_id": 32
+        }
+    ]
+}

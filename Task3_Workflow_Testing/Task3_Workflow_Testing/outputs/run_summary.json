@@ -1,0 +1,14 @@
+{
+    "prospects_processed": 10,
+    "drafts_created": 8,
+    "approvals": 6,
+    "manual_reviews": 2,
+    "blocked": 2,
+    "elapsed_seconds": 0.1468,
+    "estimated_input_tokens": 160,
+    "estimated_output_tokens": 582,
+    "estimated_total_tokens": 742,
+    "estimated_cost_usd": 0.001484,
+    "cost_note": "Illustrative estimate only. No external LLM API was called.",
+    "token_note": "Token counts are approximations based on characters divided by 4."
+}

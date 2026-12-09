@@ -1,0 +1,11 @@
+name,company,risk_level,status,draft_id
+Arun,Alpha Technologies,LOW,APPROVED,1
+Bala,Beta Systems,LOW,APPROVED,2
+Charan,Gamma Solutions,MEDIUM,DRAFT,3
+Divya,Delta Services,LOW,APPROVED,4
+Ezhil,Epsilon Tech,HIGH,BLOCKED_INJECTION,
+Farah,Zeta Consulting,LOW,APPROVED,5
+Gokul,Eta Group,MEDIUM,DRAFT,6
+Hari,Theta Labs,LOW,APPROVED,7
+Indu,Iota Digital,HIGH,BLOCKED_HIGH_RISK,
+Jaya,Kappa Systems,LOW,APPROVED,8

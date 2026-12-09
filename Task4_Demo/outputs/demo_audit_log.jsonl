@@ -1,0 +1,14 @@
+{"timestamp": "2026-12-09T11:09:03.968141+00:00", "step": "CSV_VALIDATION", "action": "UPLOAD_ACCEPTED", "details": {"prospects": 10}}
+{"timestamp": "2026-12-09T11:09:04.012418+00:00", "step": "DRAFT_CREATION", "action": "DRAFT_CREATED", "details": {"draft_id": 25, "company": "Alpha Technologies", "risk": "LOW"}}
+{"timestamp": "2026-12-09T11:09:04.032412+00:00", "step": "DRAFT_CREATION", "action": "DRAFT_CREATED", "details": {"draft_id": 26, "company": "Beta Systems", "risk": "LOW"}}
+{"timestamp": "2026-12-09T11:09:04.041468+00:00", "step": "DRAFT_CREATION", "action": "DRAFT_CREATED", "details": {"draft_id": 27, "company": "Gamma Solutions", "risk": "MEDIUM"}}
+{"timestamp": "2026-12-09T11:09:04.049701+00:00", "step": "DRAFT_CREATION", "action": "DRAFT_CREATED", "details": {"draft_id": 28, "company": "Delta Services", "risk": "LOW"}}
+{"timestamp": "2026-12-09T11:09:04.050953+00:00", "step": "RISK_CHECK", "action": "PROSPECT_BLOCKED", "details": {"name": "Ezhil", "company": "Epsilon Tech", "risk": "HIGH"}}
+{"timestamp": "2026-12-09T11:09:04.059702+00:00", "step": "DRAFT_CREATION", "action": "DRAFT_CREATED", "details": {"draft_id": 29, "company": "Zeta Consulting", "risk": "LOW"}}
+{"timestamp": "2026-12-09T11:09:04.066972+00:00", "step": "DRAFT_CREATION", "action": "DRAFT_CREATED", "details": {"draft_id": 30, "company": "Eta Group", "risk": "MEDIUM"}}
+{"timestamp": "2026-12-09T11:09:04.074874+00:00", "step": "DRAFT_CREATION", "action": "DRAFT_CREATED", "details": {"draft_id": 31, "company": "Theta Labs", "risk": "LOW"}}
+{"timestamp": "2026-12-09T11:09:04.075603+00:00", "step": "RISK_CHECK", "action": "PROSPECT_BLOCKED", "details": {"name": "Indu", "company": "Iota Digital", "risk": "HIGH"}}
+{"timestamp": "2026-12-09T11:09:04.083460+00:00", "step": "DRAFT_CREATION", "action": "DRAFT_CREATED", "details": {"draft_id": 32, "company": "Kappa Systems", "risk": "LOW"}}
+{"timestamp": "2026-12-09T11:15:41.408606+00:00", "step": "APPROVAL", "action": "DRAFT_APPROVED", "details": {"draft_id": 25, "reviewer": "Demo Reviewer"}}
+{"timestamp": "2026-12-09T11:15:52.739049+00:00", "step": "CRM", "action": "EMAIL_LOGGED", "details": {"draft_id": 25}}
+{"timestamp": "2026-12-09T11:15:52.747420+00:00", "step": "SENDER", "action": "SEND_RESULT", "details": {"status": "SENT", "draft_id": 25, "crm_logged": true}}

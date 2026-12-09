@@ -1,0 +1,662 @@
+fastapi
+uvicorn
+pytest
+httpx
+
+import sqlite3
+import os
+
+os.makedirs("outputs", exist_ok=True)
+
+DB_PATH = "outputs/approval.db"
+
+
+def connect():
+    return sqlite3.connect(DB_PATH)
+
+
+def initialize_db():
+
+    with connect() as conn:
+
+        conn.execute("""
+        CREATE TABLE IF NOT EXISTS drafts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            company TEXT,
+            subject TEXT,
+            body TEXT,
+            status TEXT DEFAULT 'DRAFT',
+            crm_logged INTEGER DEFAULT 0
+        )
+        """)
+
+        conn.execute("""
+        CREATE TABLE IF NOT EXISTS decisions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            draft_id INTEGER,
+            reviewer TEXT,
+            decision TEXT,
+            reason TEXT,
+            timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+        """)
+
+        conn.execute("""
+        CREATE TABLE IF NOT EXISTS send_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            draft_id INTEGER UNIQUE,
+            sent_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+        """)
+
+        conn.execute("""
+        CREATE TABLE IF NOT EXISTS agent_runs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            run_id TEXT UNIQUE,
+            draft_id INTEGER,
+            status TEXT
+        )
+        """)
+
+        conn.commit()
+
+
+def create_draft(company, subject, body):
+
+    with connect() as conn:
+
+        cursor = conn.execute("""
+        INSERT INTO drafts(company, subject, body)
+        VALUES (?, ?, ?)
+        """, (company, subject, body))
+
+        conn.commit()
+        return cursor.lastrowid
+
+
+def get_draft(draft_id):
+
+    with connect() as conn:
+        conn.row_factory = sqlite3.Row
+
+        row = conn.execute(
+            "SELECT * FROM drafts WHERE id=?",
+            (draft_id,)
+        ).fetchone()
+
+        return dict(row) if row else None
+
+
+def approve_draft(draft_id, reviewer):
+
+    with connect() as conn:
+
+        cursor = conn.execute("""
+        UPDATE drafts
+        SET status='APPROVED'
+        WHERE id=? AND status='DRAFT'
+        """, (draft_id,))
+
+        if cursor.rowcount == 0:
+            return False
+
+        conn.execute("""
+        INSERT INTO decisions(draft_id, reviewer, decision, reason)
+        VALUES (?, ?, 'APPROVED', 'Approved by reviewer')
+        """, (draft_id, reviewer))
+
+        conn.commit()
+        return True
+
+
+def reject_draft(draft_id, reviewer, reason):
+
+    with connect() as conn:
+
+        cursor = conn.execute("""
+        UPDATE drafts
+        SET status='REJECTED'
+        WHERE id=? AND status='DRAFT'
+        """, (draft_id,))
+
+        if cursor.rowcount == 0:
+            return False
+
+        conn.execute("""
+        INSERT INTO decisions(draft_id, reviewer, decision, reason)
+        VALUES (?, ?, 'REJECTED', ?)
+        """, (draft_id, reviewer, reason))
+
+        conn.commit()
+        return True
+
+import sqlite3
+from database import connect, get_draft
+
+
+class CRMUnavailable(Exception):
+    pass
+
+
+class MockCRM:
+
+    def __init__(self, available=True):
+        self.available = available
+
+    def log_email(self, draft_id):
+
+        if not self.available:
+            raise CRMUnavailable("Mock CRM is down")
+
+        return True
+
+
+def send_email(draft_id, crm=None):
+
+    crm = crm or MockCRM()
+
+    # Check approval directly in database.
+    draft = get_draft(draft_id)
+
+    if not draft:
+        raise ValueError("Draft not found")
+
+    if draft["status"] != "APPROVED":
+        raise PermissionError("403: Draft is not approved")
+
+    with connect() as conn:
+
+        # Idempotency: do not send an existing email twice.
+        existing = conn.execute("""
+        SELECT id FROM send_events WHERE draft_id=?
+        """, (draft_id,)).fetchone()
+
+        if existing:
+            return {
+                "status": "ALREADY_SENT",
+                "draft_id": draft_id
+            }
+
+        # Attempt CRM logging first.
+        try:
+            crm.log_email(draft_id)
+
+        except CRMUnavailable:
+            return {
+                "status": "CRM_FAILED",
+                "draft_id": draft_id,
+                "crm_logged": False
+            }
+
+        # Only after successful CRM logging is SENT recorded.
+        conn.execute("""
+        UPDATE drafts
+        SET status='SENT', crm_logged=1
+        WHERE id=? AND status='APPROVED'
+        """, (draft_id,))
+
+        conn.execute("""
+        INSERT INTO send_events(draft_id)
+        VALUES (?)
+        """, (draft_id,))
+
+        conn.commit()
+
+    return {
+        "status": "SENT",
+        "draft_id": draft_id,
+        "crm_logged": True
+    }
+
+
+def run_sender(draft_id, run_id, crm=None):
+
+    with connect() as conn:
+
+        conn.execute("""
+        INSERT OR IGNORE INTO agent_runs(run_id, draft_id, status)
+        VALUES (?, ?, 'STARTED')
+        """, (run_id, draft_id))
+
+        conn.commit()
+
+    result = send_email(draft_id, crm)
+
+    with connect() as conn:
+
+        conn.execute("""
+        UPDATE agent_runs
+        SET status=?
+        WHERE run_id=?
+        """, (result["status"], run_id))
+
+        conn.commit()
+
+    return result
+
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel
+
+from database import (
+    initialize_db,
+    create_draft,
+    approve_draft,
+    reject_draft,
+    get_draft
+)
+
+from sender import send_email
+
+app = FastAPI(title="Approval Enforcement API")
+
+initialize_db()
+
+
+class DraftRequest(BaseModel):
+    company: str
+    subject: str
+    body: str
+
+
+class DecisionRequest(BaseModel):
+    reviewer: str
+    reason: str = ""
+
+
+@app.post("/drafts")
+def add_draft(request: DraftRequest):
+
+    draft_id = create_draft(
+        request.company,
+        request.subject,
+        request.body
+    )
+
+    return {
+        "draft_id": draft_id,
+        "status": "DRAFT"
+    }
+
+
+@app.post("/drafts/{draft_id}/approve")
+def approve(draft_id: int, request: DecisionRequest):
+
+    success = approve_draft(
+        draft_id,
+        request.reviewer
+    )
+
+    if not success:
+        raise HTTPException(400, "Draft cannot be approved")
+
+    return {"status": "APPROVED"}
+
+
+@app.post("/drafts/{draft_id}/reject")
+def reject(draft_id: int, request: DecisionRequest):
+
+    success = reject_draft(
+        draft_id,
+        request.reviewer,
+        request.reason
+    )
+
+    if not success:
+        raise HTTPException(400, "Draft cannot be rejected")
+
+    return {"status": "REJECTED"}
+
+
+@app.post("/send/{draft_id}")
+def send(draft_id: int):
+
+    try:
+        return send_email(draft_id)
+
+    except PermissionError:
+        raise HTTPException(
+            status_code=403,
+            detail="Sending blocked. Approval required."
+        )
+
+    except ValueError:
+        raise HTTPException(404, "Draft not found")
+
+import pytest
+
+from fastapi.testclient import TestClient
+
+from app import app
+from database import (
+    initialize_db,
+    create_draft,
+    approve_draft,
+    get_draft,
+    connect
+)
+
+from sender import (
+    send_email,
+    run_sender,
+    MockCRM
+)
+
+client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def setup():
+
+    initialize_db()
+
+
+def test_sender_blocks_non_approved_draft():
+
+    draft_id = create_draft(
+        "ABC Technologies",
+        "Business Proposal",
+        "Hello ABC"
+    )
+
+    with pytest.raises(PermissionError):
+        send_email(draft_id)
+
+    assert get_draft(draft_id)["status"] == "DRAFT"
+
+
+def test_api_direct_send_returns_403():
+
+    response = client.post("/drafts", json={
+        "company": "XYZ Technologies",
+        "subject": "Proposal",
+        "body": "Hello"
+    })
+
+    draft_id = response.json()["draft_id"]
+
+    response = client.post(f"/send/{draft_id}")
+
+    assert response.status_code == 403
+
+
+def test_restart_safety_no_duplicate_emails():
+
+    draft_id = create_draft(
+        "Restart Company",
+        "Proposal",
+        "Test email"
+    )
+
+    approve_draft(draft_id, "reviewer1")
+
+    # First execution.
+    first = run_sender(draft_id, "run_001")
+
+    # Simulate restarting the agent.
+    second = run_sender(draft_id, "run_002")
+
+    assert first["status"] == "SENT"
+    assert second["status"] == "ALREADY_SENT"
+
+    with connect() as conn:
+        count = conn.execute("""
+        SELECT COUNT(*) FROM send_events
+        WHERE draft_id=?
+        """, (draft_id,)).fetchone()[0]
+
+    assert count == 1
+
+
+def test_crm_failure_not_logged():
+
+    draft_id = create_draft(
+        "CRM Company",
+        "Proposal",
+        "Test email"
+    )
+
+    approve_draft(draft_id, "reviewer1")
+
+    failed_crm = MockCRM(available=False)
+
+    result = send_email(draft_id, failed_crm)
+
+    assert result["status"] == "CRM_FAILED"
+    assert result["crm_logged"] is False
+
+    draft = get_draft(draft_id)
+
+    assert draft["status"] == "APPROVED"
+    assert draft["crm_logged"] == 0
+
+
+def test_approved_draft_can_be_sent():
+
+    draft_id = create_draft(
+        "Approved Company",
+        "Proposal",
+        "Hello"
+    )
+
+    approve_draft(draft_id, "reviewer1")
+
+    result = send_email(draft_id)
+
+    assert result["status"] == "SENT"
+
+    assert get_draft(draft_id)["status"] == "SENT"
+
+
+def test_rejected_draft_cannot_be_sent():
+
+    draft_id = create_draft(
+        "Rejected Company",
+        "Proposal",
+        "Hello"
+    )
+
+    from database import reject_draft
+
+    reject_draft(draft_id, "reviewer1", "Not suitable")
+
+    with pytest.raises(PermissionError):
+        send_email(draft_id)
+
+    assert get_draft(draft_id)["status"] == "REJECTED"
+
+
+
+import subprocess
+import os
+
+os.makedirs("outputs", exist_ok=True)
+
+result = subprocess.run(
+    ["python", "-m", "pytest", "tests", "-v"],
+    capture_output=True,
+    text=True
+)
+
+report = result.stdout + "\n" + result.stderr
+
+with open(
+    "outputs/test_report.txt",
+    "w",
+    encoding="utf-8"
+) as file:
+    file.write("TASK 2 APPROVAL ENFORCEMENT TEST REPORT\n")
+    file.write("=" * 45 + "\n\n")
+    file.write(report)
+
+print(report)
+
+if result.returncode == 0:
+    print("\nALL TESTS PASSED")
+else:
+    print("\nSOME TESTS FAILED")
+
+exit(result.returncode)
+
+import sys
+import os
+import json
+
+from fastapi import FastAPI
+
+sys.path.insert(
+    0,
+    os.path.abspath("../Task2_Approval_Enforcement")
+)
+
+from database import connect
+
+app = FastAPI(title="Enterprise Agent Report API")
+
+os.makedirs("outputs", exist_ok=True)
+
+
+@app.get("/report")
+def get_report():
+
+    with connect() as conn:
+
+        runs = conn.execute("""
+        SELECT COUNT(*) FROM agent_runs
+        """).fetchone()[0]
+
+        drafts = conn.execute("""
+        SELECT COUNT(*) FROM drafts
+        """).fetchone()[0]
+
+        approvals = conn.execute("""
+        SELECT COUNT(*) FROM decisions
+        WHERE decision='APPROVED'
+        """).fetchone()[0]
+
+        rejections = conn.execute("""
+        SELECT COUNT(*) FROM decisions
+        WHERE decision='REJECTED'
+        """).fetchone()[0]
+
+    report = {
+        "total_runs": runs,
+        "total_drafts": drafts,
+        "total_approvals": approvals,
+        "total_rejections": rejections
+    }
+
+    with open("outputs/report.json", "w") as file:
+        json.dump(report, file, indent=4)
+
+    return report
+
+
+Task 2 – Approval Enforcement
+Project Overview
+This project implements an approval-based email sending workflow. It ensures that an email can only be sent after an authorized reviewer approves the draft.
+
+Features
+1. Draft Management
+Create email drafts.
+
+Store company, subject, and email body.
+
+Maintain draft status.
+
+2. Approval Enforcement
+Reviewers can approve or reject drafts.
+
+Store reviewer, decision, timestamp, and reason.
+
+Only APPROVED drafts can be sent.
+
+Rejected and pending drafts cannot be sent.
+
+3. API Security
+Provides API endpoints for draft approval and email sending.
+
+Direct send attempts without approval return HTTP 403.
+
+Prevents bypassing the approval workflow through the API.
+
+4. Duplicate Email Protection
+Checks existing send events.
+
+Prevents duplicate sends during repeated agent execution.
+
+Uses SQLite to maintain send records.
+
+5. CRM Failure Handling
+Simulates CRM availability.
+
+If CRM logging fails, the email is not marked as successfully logged.
+
+The draft remains available for retry.
+
+Project Structure
+Task2_Approval_Enforcement/
+│
+├── app.py
+├── database.py
+├── sender.py
+├── run_tests.py
+├── requirements.txt
+├── tests/
+│   └── test_approval.py
+└── outputs/
+    ├── approval.db
+    └── test_report.txt
+Installation
+pip install -r requirements.txt
+Run the API
+python -m uvicorn app:app --reload --port 8001
+Open Swagger documentation:
+
+http://127.0.0.1:8001/docs
+
+Run Automated Tests
+python run_tests.py
+Test Results
+All 6 automated tests passed:
+
+Sender blocks non-approved drafts.
+
+Direct API send without approval returns HTTP 403.
+
+Restart safety prevents duplicate emails in the tested retry scenario.
+
+CRM failure does not mark the email as logged.
+
+Approved drafts can be sent.
+
+Rejected drafts cannot be sent.
+
+Database
+SQLite database: outputs/approval.db
+
+Tables:
+
+drafts
+
+decisions
+
+send_events
+
+agent_runs
+
+Safety Rules
+Never send an email without approval.
+
+Never allow rejected drafts to be sent.
+
+Record reviewer decisions and timestamps.
+
+Prevent duplicate email sends.
+
+Do not mark CRM logging successful when CRM is unavailable.
+
+Maintain an audit trail of agent runs.
+
+Conclusion
+Task 2 demonstrates approval enforcement, API-level access protection, duplicate-send prevention, CRM failure handling, and automated security testing.
+

@@ -1,0 +1,19 @@
+TASK 2 APPROVAL ENFORCEMENT TEST REPORT
+=============================================
+
+============================= test session starts =============================
+platform win32 -- Python 3.15.0, pytest-9.2.0, pluggy-1.7.0 -- C:\Program Files\Python315\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Users\Admin\Desktop\A I agents and multi step workflow\day5\Task2_Approval_Enforcement
+plugins: anyio-4.15.1, platformdirs-4.14.5
+collecting ... collected 6 items
+
+tests/test_approval.py::test_sender_blocks_non_approved_draft PASSED     [ 16%]
+tests/test_approval.py::test_api_direct_send_returns_403 PASSED          [ 33%]
+tests/test_approval.py::test_restart_safety_no_duplicate_emails PASSED   [ 50%]
+tests/test_approval.py::test_crm_failure_not_logged PASSED               [ 66%]
+tests/test_approval.py::test_approved_draft_can_be_sent PASSED           [ 83%]
+tests/test_approval.py::test_rejected_draft_cannot_be_sent PASSED        [100%]
+
+============================== 6 passed in 1.29s ==============================
+
